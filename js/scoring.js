@@ -50,28 +50,9 @@ function updateScoringPage() {
     if (btnName) btnName.textContent = cn;
 
     // ✅ 2. DYNAMISCHE DISCIPLINE BADGE (vervangt het zwaardje)
-    const disc = (state.currentMatch.discipline || "").toLowerCase();
-    const cat = state.currentMatch.cat || "?";
-    
-    let abbr = "??";
-    let colorClass = "";
-
-    // ✅ NIEUW: Koning(in)sprijskamp krijgt een eigen kroontje-badge, vóór de
-    // andere disciplines gecheckt worden (Tornooi matcht anders geen van hen).
-    if (cat === 'heren' || cat === 'dames') {
-        abbr = "👑";
-        colorClass = "badge-vs";
-    // ✅ FIX: Check "drie" EERST, want "Driebanden" bevat ook "band"
-    } else if (window.isSpeciaal(disc)) {
-        abbr = window.disciplineAfkorting(window.speciaalNaam(disc));
-        colorClass = window.disciplineBadgeKlasse(window.speciaalNaam(disc));
-    } else if (window.isGewoneDiscipline(disc)) {
-        // elke discipline van de club (de lijst komt van de planner)
-        const naam = window.disciplineVanSleutel(disc);
-        abbr = window.disciplineAfkorting(naam);
-        colorClass = window.disciplineBadgeKlasse(naam);
-    }
-    // (Koning(in)sprijskamp wordt al hierboven, als eerste, apart afgehandeld)
+    const badge = window.headerBadge(state.currentMatch);
+    const abbr = badge.abbr, colorClass = badge.klasse, cat = state.currentMatch.cat || "?";
+    // (Koning(in)sprijskamp krijgt een kroontje, een gewoon tornooi een bekertje, zie headerBadge)
 
     // Update het HTML element met de nieuwe gekleurde box
     const badgeElement = document.getElementById('headerDisciplineBadge');
@@ -4988,6 +4969,7 @@ window.toonSpecialeSpelersKeuze = async function(competitie) {
     const data = await res.json();
     const spelers = data.spelers;
     const gespeeldeParen = new Set(data.gespeelde_paren);
+    const bezigeParen = new Set(data.bezig_paren || []);      // koppels die nu aan een andere tafel bezig zijn
 
     let gekozen = [];
 
@@ -5056,6 +5038,9 @@ window.toonSpecialeSpelersKeuze = async function(competitie) {
     function heeftAlGespeeld(cid1, cid2) {
         return gespeeldeParen.has(`${cid1}_${cid2}`);
     }
+    function isBezig(cid1, cid2) {
+        return bezigeParen.has(`${cid1}_${cid2}`);
+    }
 
     function toggleSpeler(speler, btn) {
         const idx = gekozen.findIndex(g => g.club_id === speler.club_id);
@@ -5079,12 +5064,13 @@ window.toonSpecialeSpelersKeuze = async function(competitie) {
 
         if (gekozen.length === 2) {
             const alGespeeld = heeftAlGespeeld(gekozen[0].club_id, gekozen[1].club_id);
-            if (alGespeeld) {
+            const bezig = !alGespeeld && isBezig(gekozen[0].club_id, gekozen[1].club_id);
+            if (alGespeeld || bezig) {
                 startBtn.disabled = true;
                 startBtn.style.opacity = '0.5';
                 const err = document.createElement('div');
                 err.id = 'speciaalKeuzeError';
-                err.textContent = '⚠️ Deze twee speelden al tegen elkaar!';
+                err.textContent = bezig ? '⚠️ Deze twee spelen nu al een match aan een andere tafel!' : '⚠️ Deze twee speelden al tegen elkaar!';
                 err.style.cssText = 'color:#f87171;font-weight:700;margin-top:10px;';
                 overlay.insertBefore(err, document.getElementById('speciaalStartBtn'));
             } else {
@@ -5433,3 +5419,26 @@ function toonVerkeerdeModusPopup() {
     }
     el.style.display = 'flex';
 }
+
+
+// Het kleine label in de koptekst van een match: afkorting of symbool + categorie/niveau (bv. VS-2, 🏆-Iron, 👑).
+window.headerBadge = function(match) {
+    const disc = ((match && match.discipline) || "").toLowerCase();
+    const cat = (match && match.cat) || "?";
+    let abbr = "??";
+    let klasse = "";
+    if (cat === 'heren' || cat === 'dames') {                // Koning(in)sprijskamp: een kroontje, zonder niveau erachter
+        abbr = "👑"; klasse = "badge-vs";
+    } else if (disc === 'tornooi') {                          // een gewoon tornooi: een bekertje en het niveau (Iron, Bronze, ...), geen "??"
+        abbr = "🏆"; klasse = "badge-vs";
+    } else if (window.isSpeciaal(disc)) {
+        abbr = window.disciplineAfkorting(window.speciaalNaam(disc));
+        klasse = window.disciplineBadgeKlasse(window.speciaalNaam(disc));
+    } else if (window.isGewoneDiscipline(disc)) {            // elke discipline van de club (de lijst komt van de planner)
+        const naam = window.disciplineVanSleutel(disc);
+        abbr = window.disciplineAfkorting(naam);
+        klasse = window.disciplineBadgeKlasse(naam);
+    }
+    const tekst = (cat === 'heren' || cat === 'dames') ? abbr : `${abbr}-${cat}`;
+    return { abbr: abbr, klasse: klasse, tekst: tekst };
+};
