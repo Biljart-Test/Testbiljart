@@ -77,8 +77,10 @@ async function checkVoorOnderbrokenMatch() {
 
         if (alleBackups.length === 0) return;
 
+        // De uitslagen van de server worden hoogstens één keer opgehaald, en enkel als er een afgewerkte competitiematch bij zit
+        const ctx = { lijst: undefined };
         for (const backup of alleBackups) {
-            await behandelEenBackup(backup);
+            await behandelEenBackup(backup, ctx);
         }
         return;
     } catch (e) {
@@ -86,12 +88,51 @@ async function checkVoorOnderbrokenMatch() {
     }
 }
 
-async function behandelEenBackup(backup) {
+// Heeft de planner deze afgewerkte match al? Dezelfde twee spelers op dezelfde datum. Een oude back-up mag een uitslag die de planner
+// intussen kent (of door de beheerder werd verbeterd) nooit opnieuw versturen.
+async function haalServerUitslagen() {
+    try {
+        const r = await serverFetch('/api/match-results');
+        if (!r.ok) return null;
+        const lijst = await r.json();
+        return Array.isArray(lijst) ? lijst : null;
+    } catch (e) {
+        return null;          // server niet bereikbaar: we weten het niet, dus we doen niets
+    }
+}
+
+function serverHeeftUitslag(lijst, backup) {
+    const a = String(backup.wit_club_id), b = String(backup.geel_club_id);
+    const dag = d => String(d || '').slice(0, 10);
+    return lijst.some(u => {
+        const ids = (u.players || []).map(p => String(p.club_id));
+        if (!(ids.length === 2 && ids.includes(a) && ids.includes(b))) return false;
+        return !dag(backup.date) || !dag(u.played_date) || dag(backup.date) === dag(u.played_date);
+    });
+}
+
+async function behandelEenBackup(backup, ctx) {
     try {
         // ✅ NIEUW: GEEN dialoogvenster meer, in geen enkel geval — de scheids
         // bedient dit scherm via de presenter, waar per-ongeluk-annuleren te
         // riskant is. Alles gebeurt nu automatisch, stil, op de achtergrond.
         if (backup.completed) {
+            // Competitiematch (geen tornooi): eerst de planner vragen of de uitslag er al staat.
+            //  - staat ze er al: de back-up wissen en NIETS versturen;
+            //  - is de planner niet bereikbaar: niets doen en de back-up bewaren (een volgende keer opnieuw).
+            if (backup.discipline !== 'Tornooi' && backup.wit_club_id && backup.geel_club_id) {
+                ctx = ctx || { lijst: undefined };
+                if (ctx.lijst === undefined) ctx.lijst = await haalServerUitslagen();
+                if (ctx.lijst === null) {
+                    console.log(`ℹ️ Planner niet bereikbaar: back-up van ${backup.matchId} blijft bewaard.`);
+                    return;
+                }
+                if (serverHeeftUitslag(ctx.lijst, backup)) {
+                    console.log(`ℹ️ De planner heeft de uitslag van ${backup.matchId} al: back-up gewist, niets opnieuw verstuurd.`);
+                    if (typeof clearMatchBackup === 'function') clearMatchBackup(backup.matchId);
+                    return;
+                }
+            }
             // ✅ FIX: voorheen riep dit enkel syncPendingMatches() aan, wat
             // ENKEL de aparte wachtrij (pendingMatches) checkt — als een
             // match NOOIT in die wachtrij terechtkwam (bv. omdat de Pi

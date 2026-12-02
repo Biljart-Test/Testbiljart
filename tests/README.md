@@ -79,3 +79,20 @@ De planner geeft in `/api/club` de volgorde mee waarop het klassement gerangschi
 
 ## test-speciale-competities.js (speciale competities in de score-app)
 De planner geeft de speciale competities van de club door (`/api/club`: `speciale_competities`, plus één code `speciale_code`). In de app heet de knop **"Speciale competitie"** (zichtbaar als er een code is én minstens één competitie). Na de code kies je de competitie (alleen als er meer dan één is), dan de 2 spelers van die competitie; de match krijgt als discipline de naam van de competitie. Zoals bij Dames: geen doel in de kop; de **spelregels staan per competitie op de planner** (doel en maximum aantal beurten per speler, standaard 20 en 20) en de match eindigt zodra iemand zijn doel haalt of na dat aantal beurten. De test controleert: de lijst van de planner, de foute en goede code, de keuze tussen twee competities (en niet bij één), enkel de spelers van de gekozen competitie, de uitslag onder de juiste discipline in de planner, de punten volgens de regels van die competitie (Veteranen 5 - 3 - 0), en dat de knop verborgen is zonder competities. In de code zijn alle vaste controles op "Dames" vervangen door `window.isSpeciaal(naam)` (js/disciplines.js); het Koning(in)-tornooi (categorie 'heren'/'dames') is een ander onderdeel en ongewijzigd.
+
+
+## test-backup-controle.js (een oude back-up mag een uitslag nooit overschrijven)
+
+Een afgewerkte match waarvan de back-up nog op de Pi (of in de browser) staat, wordt bij het opstarten opnieuw verzonden. Zo konden oude
+back-ups een uitslag die de planner intussen kende, of die een beheerder had verbeterd, opnieuw overschrijven. Nu vraagt de app eerst aan de
+planner (`GET /api/match-results`, hoogstens één keer voor alle back-ups samen) of dezelfde twee spelers op dezelfde dag al een uitslag hebben:
+1. De planner kent de uitslag: **niets wordt verstuurd**, de back-up op de Pi en in de browser wordt gewist.
+2. De planner kent ze niet: de uitslag wordt alsnog verstuurd (één keer) en de back-up daarna gewist.
+3. Andere datum of andere spelers: telt als een andere match, dus wel verstuurd.
+4. Planner niet bereikbaar: niets verstuurd, niets gewist, niets in de wachtrij; zodra de planner er weer is, wordt de back-up alsnog goed verwerkt.
+5. Tornooimatchen en nog lopende matchen slaan de controle over.
+
+```bash
+node tests/test-backup-controle.js .
+```
+
