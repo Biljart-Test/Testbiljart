@@ -5083,12 +5083,15 @@ window.toonSpecialeSpelersKeuze = async function(competitie) {
         }
     }
 
-    document.getElementById('speciaalStartBtn').onclick = () => {
+    document.getElementById('speciaalStartBtn').onclick = async () => {
         if (gekozen.length !== 2) return;
-        document.removeEventListener('keydown', speciaalKeuzeKeydownHandler, true);
         const [s1, s2] = gekozen;
         const clubIds = [s1.club_id, s2.club_id].sort((a, b) => a - b);
         const matchId = `${clubIds[0]}-${clubIds[1]}`;
+        // Op het moment van starten nog eens bij de planner nagaan of dit koppel niet net aan een andere tafel is begonnen
+        const bezigElders = await window.matchClaimen(matchId);
+        if (bezigElders) { window.meldBezig(bezigElders); return; }
+        document.removeEventListener('keydown', speciaalKeuzeKeydownHandler, true);
 
         state.currentMatch = {
             id: matchId,
@@ -5441,4 +5444,28 @@ window.headerBadge = function(match) {
     }
     const tekst = (cat === 'heren' || cat === 'dames') ? abbr : `${abbr}-${cat}`;
     return { abbr: abbr, klasse: klasse, tekst: tekst };
+};
+
+
+// Is deze match al aan een andere tafel bezig? De planner controleert dat én geeft de match meteen aan deze tafel (20 minuten, of tot de eerste beurt).
+// Geeft false (vrij), een object {tafel} (bezig aan een andere tafel) of null (planner niet bereikbaar of geen duidelijk antwoord: dan blokkeren we niet, spelen moet kunnen).
+window.matchClaimen = async function(matchId) {
+    try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 4000);
+        const r = await serverFetch('/api/match-claim', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ match_id: String(matchId) }), signal: ctrl.signal
+        });
+        clearTimeout(t);
+        if (!r.ok) return null;
+        const d = await r.json();
+        return (d && d.bezig === true) ? { tafel: d.tafel || '' } : false;
+    } catch (e) {
+        return null;
+    }
+};
+
+window.meldBezig = function(d) {
+    toonTijdelijkeMelding('⚠️ Deze match wordt al gespeeld aan een andere tafel' + (d && d.tafel ? ' (' + d.tafel + ')' : '') + '.', '#dc2626');
 };

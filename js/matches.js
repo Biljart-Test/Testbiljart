@@ -216,7 +216,7 @@ window.loadFilteredMatches = function() {
 // ============================================
 // MATCH SELECTIE
 // ============================================
-window.selectMatch = function(id) {
+window.selectMatch = async function(id) {
     console.log("🎯 selectMatch aangeroepen met ID:", id);
     
     const idStr = String(id).trim();
@@ -232,6 +232,10 @@ window.selectMatch = function(id) {
         alert("Deze match is al voltooid.");
         return;
     }
+
+    // Eerst bij de planner nagaan of deze match niet al aan een andere tafel bezig is (en ze meteen voor deze tafel vastleggen)
+    const bezigElders = await window.matchClaimen(match.id);
+    if (bezigElders) { window.meldBezig(bezigElders); return; }
 
     // ✅ NIEUW: tornooi-dubbeltje — start de bestaande 4-speler dubbeltje-motor
     // (bal-selectie pagina 13) i.p.v. de gewone 1-tegen-1-flow via pagina 4.

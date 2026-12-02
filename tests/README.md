@@ -96,3 +96,14 @@ planner (`GET /api/match-results`, hoogstens één keer voor alle back-ups samen
 node tests/test-backup-controle.js .
 ```
 
+
+## test-tornooi-label.js en test-bezig-controle.js
+
+- `test-tornooi-label.js`: de koptekst van een tornooimatch toont 🏆-Iron (geen ??-Iron), de Koning(in)sprijskamp blijft 👑, en een koppel van een speciale competitie dat al aan een andere tafel bezig is, kan niet gekozen worden.
+- `test-bezig-controle.js`: bij het **kiezen** van een match vraagt de app aan de planner of ze al aan een andere tafel bezig is (competitie, tornooi, tornooi-dubbeltje en het koppel van een speciale competitie bij Start). Bezig: een melding met de naam van de andere tafel en de match wordt niet gekozen. Planner niet bereikbaar, een foutmelding of een onleesbaar antwoord: **niet blokkeren**.
+
+```bash
+node tests/test-tornooi-label.js .
+node tests/test-bezig-controle.js .
+```
+
