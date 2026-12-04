@@ -24,6 +24,7 @@ const pi = { backups: {}, pending: {} };
 const log = { serverPosts: [], piDeletes: [], blockedLive: [], sleutels: [], resultGets: 0, tornooiPosts: 0 };
 let serverResults = [];   // wat de planner antwoordt op GET /api/match-results
 let serverUp = true;
+let tornooiOk = true;   // antwoordt de planner op een tornooi-uitslag met succes?
 
 async function setup(ctx) {
   await ctx.route('https://planner.test/**', async route => {
@@ -40,7 +41,7 @@ async function setup(ctx) {
     }
     if (!serverUp) return route.abort('internetdisconnected');
     if (url.endsWith('/api/match-results') && req.method() === 'GET') { log.resultGets++; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(serverResults) }); }
-    if (url.includes('/api/tournament/match-result') && req.method() === 'POST') { log.tornooiPosts++; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); }
+    if (url.includes('/api/tournament/match-result') && req.method() === 'POST') { log.tornooiPosts++; if (!tornooiOk) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"test"}' }); return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); }
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[]' });
   });
   await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):5000\/.*/, async route => {
@@ -145,6 +146,12 @@ async function start(browser, backups, lokaal) {
   { serverUp = true; serverResults = [uitslag(90001, 90002, '2026-11-22')];
     const { ctx } = await start(browser, [backup('T7-a', { discipline: 'Tornooi' })]);
     check('een tornooimatch gaat gewoon via zijn eigen weg, zonder extra ophaling', log.resultGets - basis === 0 && log.tornooiPosts >= 1, 'extra ' + (log.resultGets - basis) + ', tornooi ' + log.tornooiPosts);
+    check('na het doorsturen van de tornooimatch is zijn back-up op de Pi gewist', !('T7-a' in pi.backups) && log.piDeletes.includes('backup:T7-a'), JSON.stringify(Object.keys(pi.backups)) + ' ' + log.piDeletes.join(','));
+    await ctx.close(); }
+  { serverUp = true; tornooiOk = false; serverResults = [];
+    const { ctx } = await start(browser, [backup('T7-c', { discipline: 'Tornooi' })]);
+    tornooiOk = true;
+    check('antwoordt de planner met een fout, dan blijft de back-up van de tornooimatch staan (niets verloren)', log.tornooiPosts >= 1 && 'T7-c' in pi.backups && !log.piDeletes.includes('backup:T7-c'), log.piDeletes.join(','));
     await ctx.close(); }
   { serverUp = true; serverResults = [uitslag(90001, 90002, '2026-11-22')];
     const { ctx, page } = await start(browser, [backup('T7-b', { completed: false })]);
